@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, timezone
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo import IndexModel, ASCENDING, DESCENDING
+from pymongo.errors import OperationFailure
 from config.settings import settings
 
 logger = logging.getLogger(__name__)
@@ -37,52 +38,78 @@ async def close_db():
         _client.close()
 
 
+async def _safe_create_indexes(collection, index_models: list) -> None:
+    """
+    Create indexes on a collection, handling conflicts where an index with the
+    same key pattern already exists under a different name.  When that happens
+    we drop all non-_id indexes on the collection and recreate them so the
+    authoritative names defined here win.
+    """
+    try:
+        await collection.create_indexes(index_models)
+    except OperationFailure as exc:
+        # Error code 85 = IndexOptionsConflict (different name, same key pattern)
+        # Error code 86 = IndexKeySpecsConflict
+        if exc.code in (85, 86) or "already exists with a different name" in str(exc):
+            logger.warning(
+                "Index conflict on '%s' — dropping existing indexes and recreating. "
+                "Error: %s",
+                collection.name,
+                exc,
+            )
+            await collection.drop_indexes()
+            await collection.create_indexes(index_models)
+        else:
+            raise
+
+
 async def _create_indexes():
-    """Create all necessary indexes."""
+    """Create all necessary indexes, recovering gracefully from name conflicts."""
 
     # users
-    await db.users.create_indexes([
-        IndexModel([("user_id", ASCENDING)], unique=True),
-        IndexModel([("username", ASCENDING)]),
-        IndexModel([("is_premium", ASCENDING)]),
-        IndexModel([("created_at", DESCENDING)]),
+    await _safe_create_indexes(db.users, [
+        IndexModel([("user_id", ASCENDING)], unique=True, name="users_user_id_unique"),
+        IndexModel([("username", ASCENDING)], name="users_username"),
+        IndexModel([("is_premium", ASCENDING)], name="users_is_premium"),
+        IndexModel([("created_at", DESCENDING)], name="users_created_at"),
     ])
 
     # sessions
-    await db.sessions.create_indexes([
-        IndexModel([("user_id", ASCENDING)], unique=True),
-        IndexModel([("last_active", DESCENDING)]),
+    await _safe_create_indexes(db.sessions, [
+        IndexModel([("user_id", ASCENDING)], unique=True, name="sessions_user_id_unique"),
+        IndexModel([("last_active", DESCENDING)], name="sessions_last_active"),
     ])
 
     # chats
-    await db.chats.create_indexes([
-        IndexModel([("user_id", ASCENDING)]),
-        IndexModel([("chat_id", ASCENDING)]),
-        IndexModel([("user_id", ASCENDING), ("chat_id", ASCENDING)], unique=True),
+    await _safe_create_indexes(db.chats, [
+        IndexModel([("user_id", ASCENDING)], name="chats_user_id"),
+        IndexModel([("chat_id", ASCENDING)], name="chats_chat_id"),
+        IndexModel([("user_id", ASCENDING), ("chat_id", ASCENDING)], unique=True, name="chats_user_id_chat_id_unique"),
     ])
 
     # jobs
-    await db.jobs.create_indexes([
-        IndexModel([("user_id", ASCENDING)]),
-        IndexModel([("status", ASCENDING)]),
-        IndexModel([("created_at", DESCENDING)]),
-        IndexModel([("job_type", ASCENDING)]),
+    await _safe_create_indexes(db.jobs, [
+        IndexModel([("user_id", ASCENDING)], name="jobs_user_id"),
+        IndexModel([("status", ASCENDING)], name="jobs_status"),
+        IndexModel([("created_at", DESCENDING)], name="jobs_created_at"),
+        IndexModel([("job_type", ASCENDING)], name="jobs_job_type"),
     ])
 
     # logs
-    await db.logs.create_indexes([
-        IndexModel([("user_id", ASCENDING)]),
-        IndexModel([("action", ASCENDING)]),
-        IndexModel([("created_at", DESCENDING)]),
+    await _safe_create_indexes(db.logs, [
+        IndexModel([("user_id", ASCENDING)], name="logs_user_id"),
+        IndexModel([("action", ASCENDING)], name="logs_action"),
+        IndexModel([("created_at", DESCENDING)], name="logs_created_at"),
     ])
 
     # premium
-    await db.premium.create_indexes([
-        IndexModel([("user_id", ASCENDING)], unique=True),
-        IndexModel([("expires_at", ASCENDING)]),
+    await _safe_create_indexes(db.premium, [
+        IndexModel([("user_id", ASCENDING)], unique=True, name="premium_user_id_unique"),
+        IndexModel([("expires_at", ASCENDING)], name="premium_expires_at"),
     ])
 
     logger.info("✅ MongoDB indexes created")
+
 
 
 # ── Document factories (create new docs with correct shape) ──
