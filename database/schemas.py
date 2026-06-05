@@ -84,4 +84,31 @@ async def create_indexes(db) -> None:
         IndexModel([("created_at", DESCENDING)], name="admin_logs_created_at"),
     ])
 
-    logger.info("✅ schemas.py indexes created (archive_jobs, duplicate_logs, premium_users, admin_logs)")
+    # ── message_maps ───────────────────────────────────────────────────────
+    await _safe_create_indexes(db.message_maps, [
+        IndexModel([("user_id", ASCENDING)], name="message_maps_user_id"),
+        IndexModel([("job_id", ASCENDING)], name="message_maps_job_id"),
+        IndexModel(
+            [("original_chat_id", ASCENDING), ("original_msg_id", ASCENDING)],
+            name="message_maps_original_lookup",
+        ),
+        IndexModel(
+            [("target_chat_id", ASCENDING), ("forwarded_msg_id", ASCENDING)],
+            name="message_maps_forwarded_lookup",
+        ),
+        IndexModel([("timestamp", DESCENDING)], name="message_maps_timestamp"),
+    ])
+
+    # ── archive_logs ───────────────────────────────────────────────────────
+    await _safe_create_indexes(db.archive_logs, [
+        IndexModel([("user_id", ASCENDING)], name="archive_logs_user_id"),
+        IndexModel([("job_id", ASCENDING)], name="archive_logs_job_id"),
+        IndexModel([("action", ASCENDING)], name="archive_logs_action"),
+        IndexModel([("created_at", DESCENDING)], name="archive_logs_created_at"),
+    ])
+
+    logger.info(
+        "✅ schemas.py indexes created "
+        "(archive_jobs, duplicate_logs, premium_users, admin_logs, "
+        "message_maps, archive_logs)"
+    )
