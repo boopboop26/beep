@@ -21,3 +21,7 @@ openai==1.45.0
 
 # Workers (Part 3+)
 celery==5.4.0
+
+# Part 3: needed for ObjectId handling in archive jobs / message maps
+# (pymongo already bundles bson — this ensures it's importable directly)
+dnspython==2.6.1
