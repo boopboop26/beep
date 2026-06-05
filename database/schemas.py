@@ -48,40 +48,100 @@ async def create_indexes(db) -> None:
 
     # ── users ──────────────────────────────────────────────────────────────
     await _safe_create_indexes(db.users, [
-        IndexModel([("user_id", ASCENDING)], unique=True, name="users_user_id_unique"),
-        IndexModel([("username", ASCENDING)], name="users_username"),
-        IndexModel([("is_premium", ASCENDING)], name="users_is_premium"),
-        IndexModel([("created_at", DESCENDING)], name="users_created_at"),
+        IndexModel([(\"user_id\", ASCENDING)], unique=True, name=\"users_user_id_unique\"),
+        IndexModel([(\"username\", ASCENDING)], name=\"users_username\"),
+        IndexModel([(\"is_premium\", ASCENDING)], name=\"users_is_premium\"),
+        IndexModel([(\"created_at\", DESCENDING)], name=\"users_created_at\"),
+    ])
+
+    # ── sessions ───────────────────────────────────────────────────────────
+    await _safe_create_indexes(db.sessions, [
+        IndexModel([(\"user_id\", ASCENDING)], unique=True, name=\"sessions_user_id_unique\"),
+        IndexModel([(\"last_active\", DESCENDING)], name=\"sessions_last_active\"),
+    ])
+
+    # ── chats ──────────────────────────────────────────────────────────────
+    await _safe_create_indexes(db.chats, [
+        IndexModel([(\"user_id\", ASCENDING)], name=\"chats_user_id\"),
+        IndexModel([(\"chat_id\", ASCENDING)], name=\"chats_chat_id\"),
+        IndexModel([(\"user_id\", ASCENDING), (\"chat_id\", ASCENDING)], unique=True, name=\"chats_user_id_chat_id_unique\"),
+        IndexModel([(\"user_id\", ASCENDING), (\"role\", ASCENDING)], name=\"chats_user_id_role\"),
     ])
 
     # ── archive_jobs ───────────────────────────────────────────────────────
     await _safe_create_indexes(db.archive_jobs, [
-        IndexModel([("user_id", ASCENDING)], name="archive_jobs_user_id"),
-        IndexModel([("status", ASCENDING)], name="archive_jobs_status"),
-        IndexModel([("created_at", DESCENDING)], name="archive_jobs_created_at"),
-        IndexModel([("job_type", ASCENDING)], name="archive_jobs_job_type"),
+        IndexModel([(\"user_id\", ASCENDING)], name=\"archive_jobs_user_id\"),
+        IndexModel([(\"status\", ASCENDING)], name=\"archive_jobs_status\"),
+        IndexModel([(\"created_at\", DESCENDING)], name=\"archive_jobs_created_at\"),
+        IndexModel([(\"job_type\", ASCENDING)], name=\"archive_jobs_job_type\"),
     ])
 
     # ── duplicate_logs ─────────────────────────────────────────────────────
     await _safe_create_indexes(db.duplicate_logs, [
-        IndexModel([("user_id", ASCENDING)], name="duplicate_logs_user_id"),
-        IndexModel([("file_hash", ASCENDING)], name="duplicate_logs_file_hash"),
-        IndexModel([("created_at", DESCENDING)], name="duplicate_logs_created_at"),
+        IndexModel([(\"user_id\", ASCENDING)], name=\"duplicate_logs_user_id\"),
+        IndexModel([(\"file_hash\", ASCENDING)], name=\"duplicate_logs_file_hash\"),
+        IndexModel([(\"created_at\", DESCENDING)], name=\"duplicate_logs_created_at\"),
     ])
 
     # ── premium_users ──────────────────────────────────────────────────────
     await _safe_create_indexes(db.premium_users, [
-        IndexModel([("user_id", ASCENDING)], unique=True, name="premium_users_user_id_unique"),
-        IndexModel([("expires_at", ASCENDING)], name="premium_users_expires_at"),
-        IndexModel([("granted_by", ASCENDING)], name="premium_users_granted_by"),
+        IndexModel([(\"user_id\", ASCENDING)], unique=True, name=\"premium_users_user_id_unique\"),
+        IndexModel([(\"expires_at\", ASCENDING)], name=\"premium_users_expires_at\"),
+        IndexModel([(\"granted_by\", ASCENDING)], name=\"premium_users_granted_by\"),
     ])
 
     # ── admin_logs ─────────────────────────────────────────────────────────
     await _safe_create_indexes(db.admin_logs, [
-        IndexModel([("admin_id", ASCENDING)], name="admin_logs_admin_id"),
-        IndexModel([("action", ASCENDING)], name="admin_logs_action"),
-        IndexModel([("target_user_id", ASCENDING)], name="admin_logs_target_user_id"),
-        IndexModel([("created_at", DESCENDING)], name="admin_logs_created_at"),
+        IndexModel([(\"admin_id\", ASCENDING)], name=\"admin_logs_admin_id\"),
+        IndexModel([(\"action\", ASCENDING)], name=\"admin_logs_action\"),
+        IndexModel([(\"target_user_id\", ASCENDING)], name=\"admin_logs_target_user_id\"),
+        IndexModel([(\"created_at\", DESCENDING)], name=\"admin_logs_created_at\"),
     ])
 
-    logger.info("✅ schemas.py indexes created (archive_jobs, duplicate_logs, premium_users, admin_logs)")
+    # ── topics (Part 3) ────────────────────────────────────────────────────
+    await _safe_create_indexes(db.topics, [
+        IndexModel([(\"user_id\", ASCENDING)], name=\"topics_user_id\"),
+        IndexModel([(\"group_chat_id\", ASCENDING)], name=\"topics_group_chat_id\"),
+        IndexModel([(\"type\", ASCENDING)], name=\"topics_type\"),
+        IndexModel([(\"user_id\", ASCENDING), (\"group_chat_id\", ASCENDING), (\"type\", ASCENDING)], unique=True, name=\"topics_user_group_type_unique\"),
+    ])
+
+    logger.info(\"✅ All MongoDB indexes created\")
+
+
+# ── Document factories ─────────────────────────────────────────────────────
+
+def new_user_doc(user_id: int, username: str = None, full_name: str = None) -> dict:
+    \"\"\"Create a new user document.\"\"\"
+    from datetime import datetime, timezone
+    return {
+        \"user_id\": user_id,
+        \"username\": username,
+        \"full_name\": full_name,
+        \"is_premium\": False,
+        \"login_state\": \"none\",
+        \"created_at\": datetime.now(timezone.utc),
+        \"updated_at\": datetime.now(timezone.utc),
+    }
+
+
+def new_chat_doc(
+    user_id: int,
+    chat_id: int,
+    chat_type: str,
+    title: str,
+    role: str = \"source\",
+) -> dict:
+    \"\"\"Create a new chat document.\"\"\"
+    from datetime import datetime, timezone
+    return {
+        \"user_id\": user_id,
+        \"chat_id\": chat_id,
+        \"chat_name\": title,
+        \"chat_type\": chat_type,
+        \"role\": role,
+        \"live_forwarding\": False,
+        \"created_at\": datetime.now(timezone.utc),
+        \"updated_at\": datetime.now(timezone.utc),
+    }
+

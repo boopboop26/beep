@@ -1,6 +1,8 @@
 """
 ARCHIVER BOT - Main Entry Point
 Part 1: Foundation & Infrastructure
+Part 2: User Account Login (MTProto/Telethon)
+Part 3: Archiver Core (Forwarding Engine)
 """
 import asyncio
 import logging
@@ -21,6 +23,7 @@ from middleware.subscription_gate import subscription_required
 from handlers.start import start_handler, help_handler
 from handlers.admin import admin_handler, add_premium_handler, test_mode_handler
 from handlers.auth import login_conversation, logout_handler, mychats_handler
+from handlers.archiver import archive_conversation, liveforward_handler, toggle_live_forward
 from utils.keep_alive import start_keep_alive
 from utils.logger import setup_logging
 
@@ -42,10 +45,11 @@ async def post_init(application: Application) -> None:
         BotCommand("mychats", "List your chats (login required)"),
         BotCommand("login", "Connect your Telegram account"),
         BotCommand("logout", "Disconnect your account"),
-        BotCommand("archive", "Set up archiving"),
-        BotCommand("setdest", "Set destination chat"),
-        BotCommand("duplicates", "Duplicate checker"),
-        BotCommand("premium", "Premium status"),
+        BotCommand("archive", "Set up archiving (Part 3)"),
+        BotCommand("liveforward", "Toggle live forwarding (Part 3)"),
+        BotCommand("setdest", "Set destination chat (Part 3)"),
+        BotCommand("duplicates", "Duplicate checker (Part 4)"),
+        BotCommand("premium", "Premium status (Part 8)"),
     ]
     await application.bot.set_my_commands(commands)
     logger.info("✅ Bot commands menu set")
@@ -78,13 +82,19 @@ def main() -> None:
     app.add_handler(CommandHandler("logout", logout_handler))
     app.add_handler(CommandHandler("mychats", mychats_handler))
 
-    # ── Placeholder stubs (Parts 3–8 will fill these) ──
+    # ── Archiver handlers (Part 3) ──
+    app.add_handler(archive_conversation)
+    app.add_handler(CommandHandler("liveforward", liveforward_handler))
+    from telegram.ext import CallbackQueryHandler
+    app.add_handler(CallbackQueryHandler(toggle_live_forward, pattern="^toggle_live_"))
+
+    # ── Placeholder stubs (Parts 4–8 will fill these) ──
     from handlers.stubs import stub_handler
-    for cmd in ["archive", "setdest", "duplicates", "premium",
+    for cmd in ["setdest", "duplicates", "premium",
                 "search", "translate", "transcribe"]:
         app.add_handler(CommandHandler(cmd, stub_handler))
 
-    # ── Keep-alive ping for Render free tier ──
+    # ── Keep-alive ping for Railway ──
     start_keep_alive()
 
     logger.info("✅ All handlers registered. Bot polling...")
@@ -93,3 +103,4 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
